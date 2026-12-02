@@ -1,0 +1,4 @@
+{
+  "name": "vuln-next",
+  "dependencies": { "next": "15.1.0", "react": "19.0.0", "@prisma/client": "6.0.0" }
+}
