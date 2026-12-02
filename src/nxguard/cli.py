@@ -3,11 +3,23 @@ from __future__ import annotations
 import argparse
 import sys
 
+from colorama import Fore, Style, init
+
 from . import __version__
 from .models import Severity
 from .reporters import to_json, to_sarif, to_text
 from .scanner import scan
 from .versions import check_next_version, load_advisories, load_advisory_file
+
+_BANNER = (
+    " _   _  __  __  ____  _   _   ____\n"
+    "| \\ | | \\ \\/ / / ___|| | | | / ___|\n"
+    "|  \\| |  \\  /  \\___ \\| | | | \\___ \\\n"
+    "| |\\  |  /  \\   ___) | |_| |  ___) |\n"
+    "|_| \\_| /_/\\_\\ |____/ \\___/  |____/\n"
+    "       Next.js & NestJS security auditor\n"
+    "       by Jesus Salcedo aka kur0bai\n"
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -47,12 +59,22 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
 
+    show_banner = args.format == "text" and not args.output and sys.stdout.isatty()
+    use_color = show_banner and not args.no_color
+    if use_color:
+        init(autoreset=True)
+    if show_banner:
+        banner = f"{_BANNER}"
+        if use_color:
+            banner = f"{Style.BRIGHT}{Fore.CYAN}{banner}{Style.RESET_ALL}"
+        sys.stdout.write(banner + "\n")
+
     if args.format == "json":
         report = to_json(findings)
     elif args.format == "sarif":
         report = to_sarif(findings)
     else:
-        report = to_text(findings, color=not args.no_color and not args.output and sys.stdout.isatty())
+        report = to_text(findings, color=use_color)
 
     if args.output:
         with open(args.output, "w", encoding="utf-8") as fh:

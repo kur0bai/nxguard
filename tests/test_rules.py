@@ -136,6 +136,15 @@ def test_cli_json_and_fail_on(tmp_path, capsys):
     assert data["findings"] and data["tool"] == "nxguard"
 
 
+def test_cli_terminal_header(capsys, monkeypatch):
+    monkeypatch.setattr("nxguard.cli.sys.stdout.isatty", lambda: True)
+    assert main([str(FIX / "safe-next")]) == 0
+    output = capsys.readouterr().out
+    assert "Next.js & NestJS security auditor" in output
+    assert "Jesus Salcedo aka kur0bai" in output
+    assert "No findings." in output
+
+
 def test_sarif_shape(tmp_path):
     out = tmp_path / "r.sarif"
     main([str(FIX / "vuln-nest"), "-f", "sarif", "-o", str(out)])
