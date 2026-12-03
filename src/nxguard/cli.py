@@ -14,13 +14,26 @@ from .scanner import scan
 from .versions import check_next_version, load_advisories, load_advisory_file
 
 _BANNER = (
-    " _   _  __  __  ____  _   _   ____\n"
-    "| \\ | | \\ \\/ / / ___|| | | | / ___|\n"
-    "|  \\| |  \\  /  \\___ \\| | | | \\___ \\\n"
-    "| |\\  |  /  \\   ___) | |_| |  ___) |\n"
-    "|_| \\_| /_/\\_\\ |____/ \\___/  |____/\n"
-    "       Next.js & NestJS security auditor\n"
-    "       by Jesus Salcedo aka kur0bai\n"
+r" /$$   /$$ /$$   /$$  /$$$$$$  /$$   /$$  /$$$$$$  "
+"\n"
+r"| $$$ | $$| $$  / $$ /$$__  $$| $$  | $$ /$$__  $$ "
+"\n"
+r"| $$$$| $$|  $$/ $$/| $$  \__/| $$  | $$| $$  \__/ "
+"\n"
+r"| $$ $$ $$ \  $$$$/ |  $$$$$$ | $$  | $$|  $$$$$$  "
+"\n"
+r"| $$  $$$$  >$$  $$  \____  $$| $$  | $$ \____  $$ "
+"\n"
+r"| $$\  $$$ /$$/\  $$ /$$  \ $$| $$  | $$ /$$  \ $$ "
+"\n"
+r"| $$ \  $$| $$  \ $$|  $$$$$$/|  $$$$$$/|  $$$$$$/ "
+"\n"
+r"|__/  \__/|__/  |__/ \______/  \______/  \______/  "
+"\n"
+"\n"
+f"     {Fore.CYAN}Next.js & NestJS security auditor{Style.RESET_ALL}\n"
+f"     {Fore.GREEN}Author: {Fore.CYAN}Jesus Salcedo{Style.RESET_ALL}\n"
+f"     {Fore.GREEN}Github: {Fore.CYAN}https://github.com/kur0bai{Style.RESET_ALL}\n"
 )
 
 
