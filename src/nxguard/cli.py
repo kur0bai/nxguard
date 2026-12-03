@@ -13,6 +13,7 @@ from .reporters import to_json, to_sarif, to_text
 from .scanner import scan
 from .versions import check_next_version, load_advisories, load_advisory_file
 
+
 _BANNER = (
 "\n"
 r" /$$   /$$ /$$   /$$  /$$$$$$  /$$   /$$  /$$$$$$  "
@@ -33,8 +34,8 @@ r"|__/  \__/|__/  |__/ \______/  \______/  \______/  "
 "\n"
 "\n"
 f"     {Fore.CYAN}Next.js & NestJS security auditor{Style.RESET_ALL}\n\n"
-f"     {Fore.CYAN}Author: {Fore.WHITE}Jesus Salcedo{Style.RESET_ALL}\n"
-f"     {Fore.CYAN}Github: {Fore.WHITE}https://github.com/kur0bai{Style.RESET_ALL}\n"
+f"     {Fore.GREEN}Author: {Fore.WHITE}Jesus Salcedo{Style.RESET_ALL}\n"
+f"     {Fore.GREEN}Github: {Fore.WHITE}https://github.com/kur0bai{Style.RESET_ALL}\n"
 )
 
 
@@ -144,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
             color=spinner_color,
         )
     except ValueError as e:
-        print(f"{Fore.RED}[!] Error: {Fore.WHITE} {e}", file=sys.stderr)
+        print(f"{Fore.RED}[!] Error: {Fore.WHITE}{e}", file=sys.stderr)
         return 2
 
     if args.format == "json":

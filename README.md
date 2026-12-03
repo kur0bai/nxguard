@@ -1,5 +1,7 @@
 # nxguard
 
+<img src="logo.png" alt="Logo" width="200" />
+
 An open-source security auditor built specifically for **Next.js** (App Router and Pages Router) and **NestJS** projects. It does not try to be a general-purpose scanner like Semgrep. It encodes the framework-specific mistakes that generic rule sets tend to miss: unauthenticated Server Actions, `NEXT_PUBLIC_` secrets, Nest controllers with no guard, `ValidationPipe` without `whitelist`, and so on.
 
 Python 3.11+ with Colorama for cross-platform terminal colors.
