@@ -6,6 +6,7 @@ from pathlib import Path
 from .context import load_project
 from .models import Finding, Severity
 from .rules import REGISTRY, load_all
+from .validation import validate_findings
 
 _INLINE_IGNORE = re.compile(r"nxguard-ignore(?::\s*([A-Z0-9,\s]+))?")
 
@@ -45,6 +46,7 @@ def scan(
         if framework == "nestjs" and not project.is_nest:
             continue
         findings.extend(fn(project))
+    findings = validate_findings(project, findings)
     findings = [f for f in findings if f.severity >= min_severity and not _suppressed(project, f)]
     findings.sort(key=lambda f: (-int(f.severity), f.file, f.line, f.rule_id))
     return findings

@@ -116,7 +116,7 @@ def dangerous_inner_html(project: Project) -> list[Finding]:
     for f in project.files:
         for m in rx.finditer(f.code):
             v = m.group("v")
-            if re.fullmatch(r"""(['"])[^'"$]*\1|`[^`$]*`""", v) or re.search(r"(?i)sanitize|purify|xss", v):
+            if re.fullmatch(r"""(['"])[^'"$]*\1|`[^`$]*`""", v):
                 continue
             if "JSON.stringify" in v:
                 if "<" not in v:

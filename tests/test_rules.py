@@ -111,6 +111,103 @@ def test_raw_input_redirect_is_flagged(tmp_path):
     assert "TNT002" in ids(scan(p))
 
 
+def test_redirect_helper_is_followed_across_files(tmp_path):
+    p = _action_project(tmp_path,
+        "  const next = formData.get('next');\n  redirect(sanitizeRedirect(next as string));")
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib/redirect.ts").write_text(
+        'export function sanitizeRedirect(value: string) {\n'
+        '  if (!value.startsWith("/") || value.startsWith("//")) return "/";\n'
+        '  return value;\n'
+        '}\n'
+    )
+    action_file = tmp_path / "app/actions.ts"
+    action_file.write_text(
+        action_file.read_text().replace(
+            'import { redirect } from "next/navigation";',
+            'import { redirect } from "next/navigation";\n'
+            'import { sanitizeRedirect } from "../lib/redirect";',
+        )
+    )
+    assert "TNT002" not in ids(scan(p))
+
+
+def test_redirect_helper_without_validation_does_not_hide_finding(tmp_path):
+    p = _action_project(tmp_path,
+        "  const next = formData.get('next');\n  redirect(sanitizeRedirect(next as string));")
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib/redirect.ts").write_text(
+        "export function sanitizeRedirect(value: string) { return value; }\n"
+    )
+    action_file = tmp_path / "app/actions.ts"
+    action_file.write_text(
+        action_file.read_text().replace(
+            'import { redirect } from "next/navigation";',
+            'import { redirect } from "next/navigation";\n'
+            'import { sanitizeRedirect } from "../lib/redirect";',
+        )
+    )
+    finding = by_rule(scan(p), "TNT002")[0]
+    assert finding.confidence == "high"
+
+
+def test_unresolved_sanitizer_keeps_redirect_finding_at_medium_confidence(tmp_path):
+    p = _action_project(tmp_path,
+        "  const next = formData.get('next');\n  redirect(sanitizeRedirect(next as string));")
+    finding = by_rule(scan(p), "TNT002")[0]
+    assert finding.confidence == "medium"
+
+
+def test_eval_without_visible_user_input_has_low_confidence(tmp_path):
+    p = _action_project(tmp_path, "  eval('2 + 2');")
+    finding = by_rule(scan(p), "TNT006")[0]
+    assert finding.confidence == "low"
+
+
+def test_html_validator_follows_local_sanitizer_implementation(tmp_path):
+    (tmp_path / "package.json").write_text('{"dependencies": {"next": "15.5.7"}}')
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app/page.tsx").write_text(
+        'import DOMPurify from "dompurify";\n'
+        "function cleanHtml(value: string) { return DOMPurify.sanitize(value); }\n"
+        "export default function Page({ searchParams }) {\n"
+        "  return <div dangerouslySetInnerHTML={{ __html: cleanHtml(searchParams.bio) }} />;\n"
+        "}\n"
+    )
+    assert "NXT005" not in ids(scan(tmp_path))
+
+
+def test_html_validator_does_not_trust_unsafe_sanitizer_name(tmp_path):
+    (tmp_path / "package.json").write_text('{"dependencies": {"next": "15.5.7"}}')
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app/page.tsx").write_text(
+        "function sanitizeHtml(value: string) { return value; }\n"
+        "export default function Page({ searchParams }) {\n"
+        "  return <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(searchParams.bio) }} />;\n"
+        "}\n"
+    )
+    finding = by_rule(scan(tmp_path), "NXT005")[0]
+    assert finding.confidence == "high"
+
+
+def test_html_validator_traces_imported_source_to_confidence(tmp_path):
+    (tmp_path / "package.json").write_text('{"dependencies": {"next": "15.5.7"}}')
+    (tmp_path / "app").mkdir()
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "app/page.tsx").write_text(
+        'import { makeSvg } from "../lib/svg";\n'
+        "export default function Page() {\n"
+        "  const svg = makeSvg();\n"
+        "  return <div dangerouslySetInnerHTML={{ __html: svg }} />;\n"
+        "}\n"
+    )
+    (tmp_path / "lib/svg.ts").write_text(
+        "export function makeSvg() { return request.nextUrl.searchParams.get('svg'); }\n"
+    )
+    finding = by_rule(scan(tmp_path), "NXT005")[0]
+    assert finding.confidence == "high"
+
+
 def test_test_files_are_skipped(tmp_path):
     (tmp_path / "package.json").write_text('{"dependencies": {"@nestjs/common": "10.0.0"}}')
     (tmp_path / "src").mkdir()

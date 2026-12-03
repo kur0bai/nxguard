@@ -42,7 +42,7 @@ nxguard path/to/project
 | COM001 | both | Hardcoded secrets (cloud keys, tokens, credential-like literals) |
 | COM002 | both | `.env*` file with values that is not in `.gitignore` |
 
-Taint rules (`TNT*`) only start from real entry points: Server Actions, route handlers, `pages/api` handlers and Nest controller parameters (`@Body`, `@Query`, `@Param`, ...). Values passed through character-stripping `replace`, `encodeURIComponent`, numeric coercion or schema parsing are treated as sanitised.
+Taint rules (`TNT*`) only start from real entry points: Server Actions, route handlers, `pages/api` handlers and Nest controller parameters (`@Body`, `@Query`, `@Param`, ...). Values passed through character-stripping `replace`, `encodeURIComponent`, numeric coercion or schema parsing are treated as sanitised. A post-rule validation pass also follows same-file and relative-import helpers for redirect and HTML sinks, suppressing a finding only when its implementation shows a relevant sanitizer or relative-path check. Confidence is raised when a source-to-sink flow is visible and lowered when a dangerous pattern has no visible user-controlled origin.
 
 ## Usage
 
