@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -143,6 +144,20 @@ def test_cli_terminal_header(capsys, monkeypatch):
     assert "Next.js & NestJS security auditor" in output
     assert "Jesus Salcedo aka kur0bai" in output
     assert "No findings." in output
+
+
+def test_cli_spinner_keeps_json_on_stdout(capsys, monkeypatch):
+    def delayed_scan(*args):
+        time.sleep(0.15)
+        return []
+
+    monkeypatch.setattr("nxguard.cli.scan", delayed_scan)
+    monkeypatch.setattr("nxguard.cli.sys.stderr.isatty", lambda: True)
+    assert main([str(FIX / "safe-next"), "-f", "json", "--no-color"]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["findings"] == []
+    assert "[*] Auditing" in captured.err
+    assert "Audit complete: 0 finding(s)" in captured.err
 
 
 def test_sarif_shape(tmp_path):

@@ -55,6 +55,8 @@ nxguard . --only NXT001,NST001         # run selected rules
 nxguard . --fail-on high               # exit 1 for CI gates
 ```
 
+Interactive terminal audits show a progress spinner; status is written to stderr so JSON and SARIF output remain usable. Use `--no-color` to disable terminal colors.
+
 Monorepos are supported: every `package.json` in the tree is read, and NestJS checks (global guards, pipes, helmet, throttling) are evaluated per app, so a guard in one app does not hide a missing guard in another.
 
 ### Configuration

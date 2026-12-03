@@ -60,7 +60,7 @@ The database is a JSON list. Each entry looks like this:
 | `id` | The CVE if there is one, otherwise the GHSA id. Must be unique. |
 | `aliases` | Other ids for the same issue, for searching. |
 | `package` | Must be `"next"` for now. |
-| `severity` | `info`, `low`, `medium`, `high`, `critical`. Use the advisory's rating. |
+| `severity` | `info`, `low`, `medium`, `high`, `critical`. Map GitHub's `Moderate` rating to `medium`. |
 | `confidence` | How sure the tool is when the version matches. Use `low` when the issue needs a condition the tool cannot check. |
 | `ranges` | A version `v` is affected when `introduced <= v < fixed`. **`fixed` itself is not affected.** |
 | `note` | Conditions and caveats. It is printed in the finding. |

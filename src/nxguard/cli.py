@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import argparse
 import sys
+import threading
+import time
 
 from colorama import Fore, Style, init
 
 from . import __version__
-from .models import Severity
+from .models import Finding, Severity
 from .reporters import to_json, to_sarif, to_text
 from .scanner import scan
 from .versions import check_next_version, load_advisories, load_advisory_file
@@ -20,6 +22,60 @@ _BANNER = (
     "       Next.js & NestJS security auditor\n"
     "       by Jesus Salcedo aka kur0bai\n"
 )
+
+
+def _scan_with_spinner(
+    path: str,
+    min_severity: Severity,
+    only: set[str] | None,
+    advisories: list[str],
+    *,
+    enabled: bool,
+    color: bool,
+) -> list[Finding]:
+    if not enabled:
+        return scan(path, min_severity, only, advisories)
+
+    started = time.monotonic()
+    stop = threading.Event()
+    frames = "|/-\\"
+    marker = f"{Fore.CYAN}[*]{Style.RESET_ALL}" if color else "[*]"
+    done_marker = f"{Fore.GREEN}[+]{Style.RESET_ALL}" if color else "[+]"
+    initial_status = f"{marker} Auditing {path} - checking project files and security rules"
+    line_width = [len(initial_status) + 32]
+    sys.stderr.write(initial_status)
+    sys.stderr.flush()
+
+    def animate() -> None:
+        frame_index = 0
+        while not stop.wait(0.1):
+            elapsed = time.monotonic() - started
+            status = (
+                f"{marker} Auditing {path} - checking project files and security rules "
+                f"[{frames[frame_index % len(frames)]}] {elapsed:.1f}s"
+            )
+            line_width[0] = max(line_width[0], len(status) + 32)
+            sys.stderr.write(f"\r{status}")
+            sys.stderr.flush()
+            frame_index += 1
+
+    worker = threading.Thread(target=animate)
+    worker.start()
+    completed = False
+    try:
+        findings = scan(path, min_severity, only, advisories)
+        completed = True
+        return findings
+    finally:
+        stop.set()
+        worker.join()
+        elapsed = time.monotonic() - started
+        if completed:
+            status = f"{done_marker} Audit complete: {len(findings)} finding(s) in {elapsed:.1f}s"
+            sys.stderr.write(f"\r{status.ljust(line_width[0])}\n")
+        else:
+            sys.stderr.write(f"\r{' ' * line_width[0]}\r")
+        sys.stderr.flush()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -54,20 +110,28 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"No known advisories affect next@{args.check_version} in the loaded database.")
             return 1 if hits else 0
         only = {r.strip().upper() for r in args.only.split(",")} if args.only else None
-        findings = scan(args.path, Severity.parse(args.min_severity), only, args.advisories)
+        show_banner = args.format == "text" and not args.output and sys.stdout.isatty()
+        use_color = show_banner and not args.no_color
+        spinner_enabled = sys.stderr.isatty()
+        spinner_color = use_color and spinner_enabled
+        if (show_banner and use_color) or spinner_color:
+            init(autoreset=True)
+        if show_banner:
+            banner = f"{_BANNER}"
+            if use_color:
+                banner = f"{Style.BRIGHT}{Fore.CYAN}{banner}{Style.RESET_ALL}"
+            sys.stdout.write(banner + "\n")
+        findings = _scan_with_spinner(
+            args.path,
+            Severity.parse(args.min_severity),
+            only,
+            args.advisories,
+            enabled=spinner_enabled,
+            color=spinner_color,
+        )
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
-
-    show_banner = args.format == "text" and not args.output and sys.stdout.isatty()
-    use_color = show_banner and not args.no_color
-    if use_color:
-        init(autoreset=True)
-    if show_banner:
-        banner = f"{_BANNER}"
-        if use_color:
-            banner = f"{Style.BRIGHT}{Fore.CYAN}{banner}{Style.RESET_ALL}"
-        sys.stdout.write(banner + "\n")
 
     if args.format == "json":
         report = to_json(findings)

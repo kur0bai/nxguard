@@ -33,5 +33,85 @@
     ],
     "note": "Affects App Router apps only; Pages Router, Edge Runtime and 13.x/14.x stable are not affected.",
     "url": "https://nextjs.org/blog/CVE-2025-66478"
+  },
+  {
+    "id": "CVE-2026-96889",
+    "aliases": ["GHSA-2464-fhr4-w9xw"],
+    "package": "next",
+    "title": "Unauthenticated RCE in Image Optimization when SVG files are used",
+    "severity": "critical",
+    "confidence": "low",
+    "ranges": [
+      { "introduced": "10.0.0", "fixed": "15.5.28" },
+      { "introduced": "16.0.1", "fixed": "16.4.1" }
+    ],
+    "note": "RCE requires Image Optimization on glibc-based Linux. The issue is in an upstream dependency; upgrading also supplies a fixed sharp version. Workaround: use sharp 0.35.5 or later.",
+    "url": "https://github.com/vercel/next.js/security/advisories/GHSA-2464-fhr4-w9xw"
+  },
+  {
+    "id": "GHSA-673q-mjm6-r5xr",
+    "package": "next",
+    "title": "Unauthenticated RCE in use cache functions returning typed arrays",
+    "severity": "critical",
+    "confidence": "low",
+    "ranges": [
+      { "introduced": "16.0.0", "fixed": "16.4.1" }
+    ],
+    "note": "Affects App Router applications using Cache Components when a use cache function returns multiple typed arrays. No workaround is known; upgrade.",
+    "url": "https://github.com/vercel/next.js/security/advisories/GHSA-673q-mjm6-r5xr"
+  },
+  {
+    "id": "CVE-2026-94545",
+    "aliases": ["GHSA-vcvr-r3jv-pc5j"],
+    "package": "next",
+    "title": "Remote code execution in next/og ImageResponse",
+    "severity": "critical",
+    "confidence": "low",
+    "ranges": [
+      { "introduced": "16.2.0", "fixed": "16.3.6" }
+    ],
+    "note": "Affects the Node.js ImageResponse implementation when attacker-controlled input reaches SVG content, attributes, or styles. The Edge implementation is not affected.",
+    "url": "https://github.com/vercel/next.js/security/advisories/GHSA-vcvr-r3jv-pc5j"
+  },
+  {
+    "id": "CVE-2026-119349",
+    "aliases": ["GHSA-rhh4-g77r-r9qj"],
+    "package": "next",
+    "title": "Cross-user cache disclosure and poisoning with binary use cache arguments",
+    "severity": "medium",
+    "confidence": "low",
+    "ranges": [
+      { "introduced": "16.0.0", "fixed": "16.4.5" }
+    ],
+    "note": "Affects App Router applications using use cache with binary arguments such as Uint8Array or Blob.",
+    "url": "https://github.com/vercel/next.js/security/advisories/GHSA-rhh4-g77r-r9qj"
+  },
+  {
+    "id": "CVE-2026-119347",
+    "aliases": ["GHSA-7qx7-33qx-rqx2"],
+    "package": "next",
+    "title": "SVG rejection bypass in Next.js image optimization",
+    "severity": "medium",
+    "confidence": "low",
+    "ranges": [
+      { "introduced": "15.0.0", "fixed": "15.5.29" },
+      { "introduced": "16.0.0", "fixed": "16.4.5" }
+    ],
+    "note": "Affects self-hosted deployments using the image optimizer; attacker-supplied SVGs may be processed even when dangerouslyAllowSVG is false.",
+    "url": "https://github.com/vercel/next.js/security/advisories/GHSA-7qx7-33qx-rqx2"
+  },
+  {
+    "id": "CVE-2026-119346",
+    "aliases": ["GHSA-f3mh-rxg3-f5g2"],
+    "package": "next",
+    "title": "HttpOnly cookie exposure on Edge runtime routes",
+    "severity": "medium",
+    "confidence": "low",
+    "ranges": [
+      { "introduced": "15.0.0", "fixed": "15.5.29" },
+      { "introduced": "16.0.0", "fixed": "16.4.5" }
+    ],
+    "note": "Affects Edge runtime route handlers using NextResponse to set cookies. The response exposes an internal header that can make sensitive HttpOnly cookies readable to same-origin JavaScript.",
+    "url": "https://github.com/vercel/next.js/security/advisories/GHSA-f3mh-rxg3-f5g2"
   }
 ]

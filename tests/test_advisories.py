@@ -25,6 +25,32 @@ def test_bundled_database_is_valid():
     assert len(load_advisory_file(DATA_FILE)) >= 2
 
 
+@pytest.mark.parametrize("version,advisory_id,affected", [
+    ("15.5.27", "CVE-2026-96889", True),
+    ("15.5.28", "CVE-2026-96889", False),
+    ("16.0.0", "CVE-2026-96889", False),
+    ("16.0.1", "CVE-2026-96889", True),
+    ("16.4.1", "CVE-2026-96889", False),
+    ("16.0.0", "GHSA-673q-mjm6-r5xr", True),
+    ("16.4.1", "GHSA-673q-mjm6-r5xr", False),
+    ("16.2.0", "CVE-2026-94545", True),
+    ("16.3.6", "CVE-2026-94545", False),
+    ("16.4.4", "CVE-2026-119349", True),
+    ("16.4.5", "CVE-2026-119349", False),
+    ("15.5.28", "CVE-2026-119347", True),
+    ("15.5.29", "CVE-2026-119347", False),
+    ("16.4.4", "CVE-2026-119347", True),
+    ("16.4.5", "CVE-2026-119347", False),
+    ("15.5.28", "CVE-2026-119346", True),
+    ("15.5.29", "CVE-2026-119346", False),
+    ("16.4.4", "CVE-2026-119346", True),
+    ("16.4.5", "CVE-2026-119346", False),
+])
+def test_new_bundled_advisory_boundaries(version, advisory_id, affected):
+    hits = {hit["id"] for hit in check_next_version(version)}
+    assert (advisory_id in hits) is affected
+
+
 def test_example_file_is_valid():
     assert load_advisory_file(EXAMPLE)
 
