@@ -61,6 +61,31 @@ def test_safe_project_is_clean():
     assert findings == [], [(f.rule_id, f.file, f.line) for f in findings]
 
 
+def test_scan_rejects_unsupported_project_before_rules(tmp_path):
+    with pytest.raises(ValueError, match="expected a Next.js or NestJS project"):
+        scan(tmp_path)
+
+
+def test_cli_without_path_scans_current_working_directory(tmp_path, monkeypatch, capsys):
+    (tmp_path / "package.json").write_text('{"dependencies": {"next": "15.5.7"}}')
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app/page.tsx").write_text(
+        "export default function Page({ searchParams }) {\n"
+        "  return <div dangerouslySetInnerHTML={{ __html: searchParams.bio }} />;\n"
+        "}\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["-f", "json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert any(f["rule_id"] == "NXT005" for f in report["findings"])
+
+
+def test_cli_reports_unsupported_project(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["-f", "json"]) == 2
+    assert "expected a Next.js or NestJS project" in capsys.readouterr().err
+
+
 def test_comment_stripping_keeps_urls_and_offsets():
     src = 'const u = "http://x.test"; // trailing\n/* block */ const a = 1;'
     out = strip_comments(src)

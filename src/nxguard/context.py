@@ -89,6 +89,12 @@ class Project:
             "@nestjs/common" in f.code for f in self.files[:200]
         )
 
+    def validate(self) -> None:
+        if not (self.is_next or self.is_nest):
+            raise ValueError(
+                f"{self.root} is not a supported project; expected a Next.js or NestJS project"
+            )
+
     def auth_regex(self) -> re.Pattern:
         names = "|".join(re.escape(n) for n in self.auth_funcs)
         return re.compile(rf"\b(?:{names})\s*\(|\bsession\b|\buser\b\s*(?:=|\?|!)")

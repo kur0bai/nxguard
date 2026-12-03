@@ -9,6 +9,8 @@ pip install -e .
 nxguard path/to/project
 ```
 
+Omitting the path scans the current working directory (`nxguard`). Before running rules, nxguard checks that the directory contains a detectable Next.js or NestJS project; otherwise it reports an unsupported-project error rather than emitting unrelated findings.
+
 ## What it checks
 
 | ID | Framework | Finding |

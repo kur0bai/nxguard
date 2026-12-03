@@ -14,6 +14,7 @@ from .scanner import scan
 from .versions import check_next_version, load_advisories, load_advisory_file
 
 _BANNER = (
+"\n"
 r" /$$   /$$ /$$   /$$  /$$$$$$  /$$   /$$  /$$$$$$  "
 "\n"
 r"| $$$ | $$| $$  / $$ /$$__  $$| $$  | $$ /$$__  $$ "
@@ -31,9 +32,9 @@ r"| $$ \  $$| $$  \ $$|  $$$$$$/|  $$$$$$/|  $$$$$$/ "
 r"|__/  \__/|__/  |__/ \______/  \______/  \______/  "
 "\n"
 "\n"
-f"     {Fore.CYAN}Next.js & NestJS security auditor{Style.RESET_ALL}\n"
-f"     {Fore.GREEN}Author: {Fore.CYAN}Jesus Salcedo{Style.RESET_ALL}\n"
-f"     {Fore.GREEN}Github: {Fore.CYAN}https://github.com/kur0bai{Style.RESET_ALL}\n"
+f"     {Fore.CYAN}Next.js & NestJS security auditor{Style.RESET_ALL}\n\n"
+f"     {Fore.CYAN}Author: {Fore.WHITE}Jesus Salcedo{Style.RESET_ALL}\n"
+f"     {Fore.CYAN}Github: {Fore.WHITE}https://github.com/kur0bai{Style.RESET_ALL}\n"
 )
 
 
@@ -93,7 +94,7 @@ def _scan_with_spinner(
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="nxguard", description="Security auditor for Next.js and NestJS projects")
-    p.add_argument("path", nargs="?", default=".", help="project root (default: .)")
+    p.add_argument("-p", "--path", nargs="?", default=".", required=True, help="project root (default: .)")
     p.add_argument("-f", "--format", choices=["text", "json", "sarif"], default="text")
     p.add_argument("-o", "--output", help="write report to a file instead of stdout")
     p.add_argument("-s", "--min-severity", default="info", choices=[s.name.lower() for s in Severity])
@@ -143,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
             color=spinner_color,
         )
     except ValueError as e:
-        print(f"error: {e}", file=sys.stderr)
+        print(f"{Fore.RED}[!] Error: {Fore.WHITE} {e}", file=sys.stderr)
         return 2
 
     if args.format == "json":

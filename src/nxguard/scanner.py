@@ -36,6 +36,7 @@ def scan(
 ) -> list[Finding]:
     load_all()
     project = load_project(path)
+    project.validate()
     project.extra_advisories += [Path(p) for p in extra_advisories or []]
     findings: list[Finding] = []
     for rule_id, framework, fn in REGISTRY:
