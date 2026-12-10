@@ -46,6 +46,7 @@ def test_groq_ai_review_enriches_findings_with_nearby_source(tmp_path, monkeypat
     def fake_urlopen(request, timeout):
         captured["url"] = request.full_url
         captured["authorization"] = request.get_header("Authorization")
+        captured["user_agent"] = request.get_header("User-agent")
         captured["payload"] = json.loads(request.data)
         captured["timeout"] = timeout
         return Response()
@@ -55,6 +56,7 @@ def test_groq_ai_review_enriches_findings_with_nearby_source(tmp_path, monkeypat
 
     assert captured["url"] == "https://api.groq.com/openai/v1/chat/completions"
     assert captured["authorization"] == "Bearer test-key"
+    assert captured["user_agent"] == "nxguard/0.1.0"
     assert captured["payload"]["model"] == "test-model"
     context = json.loads(captured["payload"]["messages"][1]["content"])["findings"][0]["code_context"]
     assert "1: const html = '<p>safe</p>';" in context

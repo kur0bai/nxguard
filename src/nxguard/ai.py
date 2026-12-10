@@ -7,11 +7,12 @@ from typing import Literal
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from . import __version__
 from .models import Finding
 
 AIProvider = Literal["groq", "ollama"]
 _DEFAULT_MODELS = {
-    "groq": "llama-3.3-70b-versatile",
+    "groq": "openai/gpt-oss-20b",
     "ollama": "llama3.1",
 }
 _VERDICTS = {"likely_true_positive", "likely_false_positive", "inconclusive"}
@@ -125,7 +126,10 @@ def _review_batch(
             {"role": "user", "content": json.dumps({"findings": batch}, ensure_ascii=False)},
         ],
     }
-    headers = {"Content-Type": "application/json"}
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": f"nxguard/{__version__}",
+    }
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     request = Request(
