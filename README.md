@@ -93,6 +93,8 @@ The comment can sit on the same line or the line above. Omit the rule ids to sup
 
 ### GitHub Actions
 
+The repository workflow runs the test matrix plus a security/refactoring job on pushes and pull requests. The latter uses Ruff for inline lint and safe-fix suggestions, Bandit for Python security findings, and pip-audit for installed dependency vulnerabilities. Bandit and pip-audit reports are saved as a workflow artifact; Ruff findings are advisory so existing code can be improved without blocking the security checks.
+
 ```yaml
 - run: pip install nxguard   # or: pip install -e . from a checkout
 - run: nxguard . -f sarif -o nxguard.sarif --fail-on high

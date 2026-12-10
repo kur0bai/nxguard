@@ -80,6 +80,12 @@ def test_ollama_review_uses_configured_host_without_api_key(monkeypatch, tmp_pat
         review_findings([_finding()], tmp_path, "ollama")
 
 
+def test_ollama_rejects_non_http_endpoint(monkeypatch, tmp_path):
+    monkeypatch.setenv("OLLAMA_HOST", "file:///tmp")
+    with pytest.raises(ValueError, match="HTTP or HTTPS"):
+        review_findings([_finding()], tmp_path, "ollama")
+
+
 class _ResponseWith:
     def __init__(self, content):
         self.content = content

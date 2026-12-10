@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from typing import Literal
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from . import __version__
@@ -37,11 +38,14 @@ def _source_context(root: Path, finding: Finding) -> str:
 
 def _endpoint(provider: AIProvider) -> str:
     if provider == "groq":
-        return "https://api.groq.com/openai/v1/chat/completions"
-    host = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
-    if host.endswith("/v1"):
-        return f"{host}/chat/completions"
-    return f"{host}/v1/chat/completions"
+        endpoint = "https://api.groq.com/openai/v1/chat/completions"
+    else:
+        host = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
+        endpoint = f"{host}/chat/completions" if host.endswith("/v1") else f"{host}/v1/chat/completions"
+    parsed = urlsplit(endpoint)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("AI endpoint must use HTTP or HTTPS and include a host")
+    return endpoint
 
 
 def _parse_reviews(content: str, expected_indices: set[int]) -> dict[int, dict[str, str]]:
@@ -139,7 +143,7 @@ def _review_batch(
         method="POST",
     )
     try:
-        with urlopen(request, timeout=90) as response:
+        with urlopen(request, timeout=90) as response:  # nosec B310
             response_data = json.loads(response.read().decode("utf-8"))
     except HTTPError as error:
         details = error.read().decode("utf-8", errors="replace")[:1000]
