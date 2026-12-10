@@ -12,3 +12,40 @@ jobs:
         with: { python-version: "${{ matrix.python }}" }
       - run: pip install -e '.[dev]'
       - run: pytest -q
+
+  security-and-refactoring:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install project and analysis tools
+        id: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[dev]'
+      - name: Lint and annotate refactoring suggestions
+        continue-on-error: true
+        run: ruff check --output-format=github src tests
+      - name: Show available safe autofixes
+        if: always() && steps.install.outcome == 'success'
+        continue-on-error: true
+        run: ruff check --diff src tests
+      - name: Scan source for security issues
+        if: always() && steps.install.outcome == 'success'
+        run: bandit -r src/nxguard -f json -o bandit-report.json
+      - name: Audit Python dependencies
+        if: always() && steps.install.outcome == 'success'
+        run: pip-audit --local --skip-editable --format=json --output=pip-audit.json
+      - name: Upload security reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-reports
+          path: |
+            bandit-report.json
+            pip-audit.json
+          if-no-files-found: ignore

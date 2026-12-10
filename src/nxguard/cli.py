@@ -8,6 +8,7 @@ import time
 from colorama import Fore, Style, init
 
 from . import __version__
+from .ai import review_findings
 from .models import Finding, Severity
 from .reporters import to_json, to_sarif, to_text
 from .scanner import scan
@@ -95,7 +96,8 @@ def _scan_with_spinner(
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="nxguard", description="Security auditor for Next.js and NestJS projects")
-    p.add_argument("-p", "--path", nargs="?", default=".", required=True, help="project root (default: .)")
+    p.add_argument("project", nargs="?", help="project root (default: .)")
+    p.add_argument("-p", "--path", dest="path_option", nargs="?", const=".", help="project root (default: .)")
     p.add_argument("-f", "--format", choices=["text", "json", "sarif"], default="text")
     p.add_argument("-o", "--output", help="write report to a file instead of stdout")
     p.add_argument("-s", "--min-severity", default="info", choices=[s.name.lower() for s in Severity])
@@ -103,6 +105,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="exit with code 1 if any finding is at or above this severity")
     p.add_argument("--only", help="comma-separated rule ids to run (e.g. NXT001,NST002)")
     p.add_argument("--no-color", action="store_true")
+    p.add_argument("-ai", "--ai", nargs="?", const="groq", choices=["groq", "ollama"], metavar="PROVIDER",
+                   help="review findings with AI (groq by default; or choose ollama)")
+    p.add_argument("--ai-model", help="AI model name (default depends on provider)")
     p.add_argument("--advisories", action="append", default=[], metavar="FILE",
                    help="extra advisory JSON file to load (repeatable); see docs/ADDING_ADVISORIES.md")
     p.add_argument("--validate-advisories", metavar="FILE",
@@ -111,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="list advisories that affect a Next.js version (e.g. 15.1.0) and exit")
     p.add_argument("--version", action="version", version=f"nxguard {__version__}")
     args = p.parse_args(argv)
+    project_path = args.path_option or args.project or "."
 
     try:
         if args.validate_advisories:
@@ -137,13 +143,15 @@ def main(argv: list[str] | None = None) -> int:
                 banner = f"{Style.BRIGHT}{Fore.CYAN}{banner}{Style.RESET_ALL}"
             sys.stdout.write(banner + "\n")
         findings = _scan_with_spinner(
-            args.path,
+            project_path,
             Severity.parse(args.min_severity),
             only,
             args.advisories,
             enabled=spinner_enabled,
             color=spinner_color,
         )
+        if args.ai:
+            review_findings(findings, project_path, args.ai, args.ai_model)
     except ValueError as e:
         print(f"{Fore.RED}[!] Error: {Fore.WHITE}{e}", file=sys.stderr)
         return 2

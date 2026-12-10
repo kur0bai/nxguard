@@ -29,10 +29,16 @@ class Finding:
     cwe: str = ""
     snippet: str = ""
     references: list[str] = field(default_factory=list)
+    ai_verdict: str | None = None
+    ai_analysis: str | None = None
+    ai_recommendation: str | None = None
 
     def to_dict(self) -> dict:
         d = asdict(self)
         d["severity"] = self.severity.name.lower()
+        for key in ("ai_verdict", "ai_analysis", "ai_recommendation"):
+            if d[key] is None:
+                del d[key]
         return d
 
 

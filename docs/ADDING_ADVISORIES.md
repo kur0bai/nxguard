@@ -1,6 +1,6 @@
 # Researching vulnerabilities and adding them to nxguard
 
-This guide teaches a repeatable process: find a vulnerability, understand it, and map it into the tool.
+This guide teaches a repeatable process: find a vulnerability, understand it, and map it into the tool. The bundled database includes the critical advisories listed by the [Next.js security advisories page](https://github.com/vercel/next.js/security/advisories?query=severity%3Acritical).
 There are two different kinds of knowledge, and they go in different places.
 
 | Kind | Example | Where it goes | Effort |

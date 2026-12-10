@@ -24,7 +24,7 @@ Omitting the path scans the current working directory (`nxguard`). Before runnin
 | NXT003 | Next.js | Mutating API route / `pages/api` handler with no auth check |
 | NXT004 | Next.js | Secret exposed via a `NEXT_PUBLIC_` variable (env files and code) |
 | NXT005 | Next.js | `dangerouslySetInnerHTML` with unsanitised or unescaped content |
-| NXT006 | Next.js | `next` version affected by a known critical advisory (CVE-2025-29927, CVE-2025-66478) |
+| NXT006 | Next.js | `next` version affected by a known advisory (including critical releases) |
 | NXT007 | Next.js | `next.config` issues: public source maps, wildcard image hosts, `allowedOrigins: ['*']`, SVG without CSP, no security headers |
 | NXT008 | Next.js | Session-like cookie without `httpOnly` / `secure` |
 | NXT009 | Next.js | CORS that reflects any `Origin` (worse with credentials) |
@@ -59,9 +59,13 @@ nxguard . -f sarif -o nxguard.sarif  # GitHub code scanning
 nxguard . -s medium                    # only medium and above
 nxguard . --only NXT001,NST001         # run selected rules
 nxguard . --fail-on high               # exit 1 for CI gates
+nxguard . -ai groq                     # AI-assisted triage (requires GROQ_API_KEY)
+nxguard . -ai ollama --ai-model qwen2.5 # AI-assisted triage using local Ollama
 ```
 
 Interactive terminal audits show a progress spinner; status is written to stderr so JSON and SARIF output remain usable. Use `--no-color` to disable terminal colors.
+
+AI review is opt-in. It sends each finding and up to 25 lines of nearby source context to the selected provider in batches. Set `GROQ_API_KEY` for Groq; Ollama uses `http://localhost:11434` by default, configurable with `OLLAMA_HOST`, and supports an optional `OLLAMA_API_KEY`. Use `--ai-model` or `NXGUARD_AI_MODEL` to select a model. AI adds a likely-true-positive/likely-false-positive/inconclusive assessment and a recommendation, but never suppresses a finding; verify its conclusions. Do not enable it for proprietary code unless you are comfortable sending that source context to the configured service.
 
 Monorepos are supported: every `package.json` in the tree is read, and NestJS checks (global guards, pipes, helmet, throttling) are evaluated per app, so a guard in one app does not hide a missing guard in another.
 
@@ -88,6 +92,8 @@ ignore_rules = ["NST010"]
 The comment can sit on the same line or the line above. Omit the rule ids to suppress every rule on that line.
 
 ### GitHub Actions
+
+The repository workflow runs the test matrix plus a security/refactoring job on pushes and pull requests. The latter uses Ruff for inline lint and safe-fix suggestions, Bandit for Python security findings, and pip-audit for installed dependency vulnerabilities. Bandit and pip-audit reports are saved as a workflow artifact; Ruff findings are advisory so existing code can be improved without blocking the security checks.
 
 ```yaml
 - run: pip install nxguard   # or: pip install -e . from a checkout

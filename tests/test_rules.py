@@ -99,7 +99,9 @@ def test_comment_stripping_keeps_urls_and_offsets():
     ("13.5.8", True), ("16.0.6", True), ("16.0.7", False), ("^15.2.3", True),
 ])
 def test_version_check(spec, expect):
-    assert bool(check_next_version(spec)) is expect
+    known_critical_ids = {"CVE-2025-29927", "CVE-2025-66478"}
+    hits = check_next_version(spec)
+    assert any(hit["id"] in known_critical_ids for hit in hits) is expect
 
 
 def test_inline_ignore(tmp_path):
@@ -257,6 +259,24 @@ def test_cli_json_and_fail_on(tmp_path, capsys):
     data = json.loads(capsys.readouterr().out)
     assert code == 1
     assert data["findings"] and data["tool"] == "nxguard"
+
+
+def test_cli_ai_provider_enriches_report_without_suppressing_findings(capsys, monkeypatch):
+    def add_review(findings, path, provider, model):
+        assert path == str(FIX / "vuln-next")
+        assert provider == "ollama"
+        assert model == "qwen2.5"
+        findings[0].ai_verdict = "likely_false_positive"
+        findings[0].ai_analysis = "The code appears to use a constant."
+        findings[0].ai_recommendation = "Verify the value remains constant."
+
+    monkeypatch.setattr("nxguard.cli.review_findings", add_review)
+    code = main(["-p", str(FIX / "vuln-next"), "-f", "json", "-ai", "ollama", "--ai-model", "qwen2.5"])
+    data = json.loads(capsys.readouterr().out)
+
+    assert code == 0
+    assert data["findings"]
+    assert data["findings"][0]["ai_verdict"] == "likely_false_positive"
 
 
 def test_cli_terminal_header(capsys, monkeypatch):
