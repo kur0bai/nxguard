@@ -49,6 +49,33 @@
     "url": "https://github.com/vercel/next.js/security/advisories/GHSA-2464-fhr4-w9xw"
   },
   {
+    "id": "GHSA-2xp9-vwfh-vxw4",
+    "package": "next",
+    "title": "Unauthenticated RCE in Image Optimization API when AVIF files are used",
+    "severity": "critical",
+    "confidence": "low",
+    "ranges": [
+      { "introduced": "10.0.0", "fixed": "15.5.24" },
+      { "introduced": "16.0.0", "fixed": "16.3.3" }
+    ],
+    "note": "The vulnerability is in the upstream libheif library used by sharp and is triggered when AVIF files are optimized. Confirm image optimization and AVIF handling in the deployed app.",
+    "url": "https://github.com/vercel/next.js/security/advisories/GHSA-2xp9-vwfh-vxw4"
+  },
+  {
+    "id": "CVE-2026-75604",
+    "aliases": ["GHSA-p293-qw3h-jr36"],
+    "package": "next",
+    "title": "Unauthenticated RCE on Windows-hosted Next.js servers",
+    "severity": "critical",
+    "confidence": "low",
+    "ranges": [
+      { "introduced": "13.4.0", "fixed": "15.5.24" },
+      { "introduced": "16.0.0", "fixed": "16.3.3" }
+    ],
+    "note": "Affects Apps using the Pages or App Router without Cache Components when hosted on a Windows filesystem. No workaround is known; upgrade immediately if Windows-hosted.",
+    "url": "https://github.com/vercel/next.js/security/advisories/GHSA-p293-qw3h-jr36"
+  },
+  {
     "id": "GHSA-673q-mjm6-r5xr",
     "package": "next",
     "title": "Unauthenticated RCE in use cache functions returning typed arrays",

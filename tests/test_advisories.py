@@ -31,6 +31,14 @@ def test_bundled_database_is_valid():
     ("16.0.0", "CVE-2026-96889", False),
     ("16.0.1", "CVE-2026-96889", True),
     ("16.4.1", "CVE-2026-96889", False),
+    ("15.5.23", "GHSA-2xp9-vwfh-vxw4", True),
+    ("15.5.24", "GHSA-2xp9-vwfh-vxw4", False),
+    ("16.3.2", "GHSA-2xp9-vwfh-vxw4", True),
+    ("16.3.3", "GHSA-2xp9-vwfh-vxw4", False),
+    ("15.5.23", "CVE-2026-75604", True),
+    ("15.5.24", "CVE-2026-75604", False),
+    ("16.3.2", "CVE-2026-75604", True),
+    ("16.3.3", "CVE-2026-75604", False),
     ("16.0.0", "GHSA-673q-mjm6-r5xr", True),
     ("16.4.1", "GHSA-673q-mjm6-r5xr", False),
     ("16.2.0", "CVE-2026-94545", True),
@@ -98,7 +106,7 @@ def test_scan_uses_project_advisory_file_and_note(tmp_path):
     (tmp_path / "package.json").write_text('{"dependencies": {"next": "15.5.7"}}')
     (tmp_path / "my.json").write_text(EXAMPLE.read_text())
     (tmp_path / ".nxguard.toml").write_text('advisories = ["my.json"]\n')
-    hits = [f for f in scan(tmp_path) if f.rule_id == "NXT006"]
+    hits = [f for f in scan(tmp_path) if f.rule_id == "NXT006" and "CVE-2026-64649" in f.title]
     assert len(hits) == 1
     assert hits[0].severity.name == "HIGH" and hits[0].confidence == "low"
     assert "custom server" in hits[0].message

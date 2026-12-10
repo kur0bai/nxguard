@@ -26,6 +26,9 @@ def to_text(findings: list[Finding], color: bool = True) -> str:
             out.append(f"    > {f.snippet}")
         out.append(f"  {f.message}")
         out.append(f"  Fix: {f.remediation}")
+        if f.ai_verdict:
+            out.append(f"  AI review ({f.ai_verdict.replace('_', ' ')}): {f.ai_analysis}")
+            out.append(f"  AI suggestion: {f.ai_recommendation}")
         if f.cwe:
             out.append(f"  {f.cwe}")
         out.append("")
@@ -53,8 +56,9 @@ def to_sarif(findings: list[Finding]) -> str:
             "help": {"text": f.remediation},
             "properties": {"tags": [f.cwe] if f.cwe else []},
         })
-    results = [
-        {
+    results = []
+    for f in findings:
+        result = {
             "ruleId": f.rule_id, "level": _SARIF_LEVEL[f.severity],
             "message": {"text": f"{f.message} Fix: {f.remediation}"},
             "properties": {"confidence": f.confidence},
@@ -62,8 +66,13 @@ def to_sarif(findings: list[Finding]) -> str:
                 "artifactLocation": {"uri": f.file}, "region": {"startLine": f.line},
             }}],
         }
-        for f in findings
-    ]
+        if f.ai_verdict:
+            result["properties"]["aiReview"] = {
+                "verdict": f.ai_verdict,
+                "analysis": f.ai_analysis,
+                "recommendation": f.ai_recommendation,
+            }
+        results.append(result)
     doc = {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0",
         "runs": [{"tool": {"driver": {"name": "nxguard", "version": __version__, "rules": list(rules.values())}}, "results": results}],
