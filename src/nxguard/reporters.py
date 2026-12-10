@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+from colorama import Fore
+
 from . import __version__
 from .models import Finding, Severity
 
@@ -27,8 +29,10 @@ def to_text(findings: list[Finding], color: bool = True) -> str:
         out.append(f"  {f.message}")
         out.append(f"  Fix: {f.remediation}")
         if f.ai_verdict:
-            out.append(f"  AI review ({f.ai_verdict.replace('_', ' ')}): {f.ai_analysis}")
-            out.append(f"  AI suggestion: {f.ai_recommendation}")
+            out.append(f"\n")
+            out.append(f"{Fore.CYAN}[+] AI review ({f.ai_verdict.replace('_', ' ')}): {Fore.WHITE}{f.ai_analysis}")
+            out.append(f"\n")
+            out.append(f"{Fore.GREEN}[+] AI suggestion: {Fore.WHITE}{f.ai_recommendation}")
         if f.cwe:
             out.append(f"  {f.cwe}")
         out.append("")
