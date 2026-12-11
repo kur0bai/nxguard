@@ -19,7 +19,10 @@ def to_text(findings: list[Finding], color: bool = True) -> str:
         return "No findings.\n"
     out = []
     for f in findings:
-        tag = f"[{f.severity.name}]"
+        status_tag = "[NEEDS VERIFICATION] " if f.status == "needs-verification" else (
+            "[SUPPRESSED] " if f.status == "suppressed" else ""
+        )
+        tag = f"{status_tag}[{f.severity.name}]"
         if color:
             tag = f"{_COLORS[f.severity]}{tag}{_RESET}"
         out.append(f"{tag} {f.rule_id} {f.title}  (confidence: {f.confidence})")
@@ -36,9 +39,14 @@ def to_text(findings: list[Finding], color: bool = True) -> str:
         if f.cwe:
             out.append(f"  {f.cwe}")
         out.append("")
-    counts = {s: sum(1 for f in findings if f.severity == s) for s in Severity}
+    active = [f for f in findings if f.status == "active"]
+    counts = {s: sum(1 for f in active if f.severity == s) for s in Severity}
     summary = ", ".join(f"{n} {s.name.lower()}" for s, n in sorted(counts.items(), reverse=True) if n)
-    out.append(f"{len(findings)} findings: {summary}")
+    out.append(f"{len(active)} active findings: {summary}")
+    for status, label in (("needs-verification", "need verification"), ("suppressed", "suppressed")):
+        count = sum(1 for f in findings if f.status == status)
+        if count:
+            out.append(f"{count} {label}")
     return "\n".join(out) + "\n"
 
 
@@ -65,11 +73,18 @@ def to_sarif(findings: list[Finding]) -> str:
         result = {
             "ruleId": f.rule_id, "level": _SARIF_LEVEL[f.severity],
             "message": {"text": f"{f.message} Fix: {f.remediation}"},
-            "properties": {"confidence": f.confidence},
+            "properties": {"confidence": f.confidence, "status": f.status},
             "locations": [{"physicalLocation": {
                 "artifactLocation": {"uri": f.file}, "region": {"startLine": f.line},
             }}],
         }
+        if f.status in {"needs-verification", "suppressed"}:
+            result["level"] = "note"
+        if f.status == "suppressed":
+            result["suppressions"] = [{
+                "kind": "external",
+                "justification": f.ai_analysis or "Classified as a likely false positive by AI review.",
+            }]
         if f.ai_verdict:
             result["properties"]["aiReview"] = {
                 "verdict": f.ai_verdict,

@@ -175,7 +175,7 @@ def test_redirect_helper_without_validation_does_not_hide_finding(tmp_path):
         )
     )
     finding = by_rule(scan(p), "TNT002")[0]
-    assert finding.confidence == "high"
+    assert finding.confidence == "medium"
 
 
 def test_unresolved_sanitizer_keeps_redirect_finding_at_medium_confidence(tmp_path):
@@ -183,6 +183,46 @@ def test_unresolved_sanitizer_keeps_redirect_finding_at_medium_confidence(tmp_pa
         "  const next = formData.get('next');\n  redirect(sanitizeRedirect(next as string));")
     finding = by_rule(scan(p), "TNT002")[0]
     assert finding.confidence == "medium"
+
+
+def test_ssrf_allowlist_lookup_is_not_high_confidence(tmp_path):
+    (tmp_path / "package.json").write_text('{"dependencies": {"next": "15.5.7"}}')
+    (tmp_path / "app/api/proxy").mkdir(parents=True)
+    (tmp_path / "app/api/proxy/route.ts").write_text(
+        "const ALLOWED_ENDPOINTS = { catalog: 'https://catalog.example' };\n"
+        "export async function GET(request: Request) {\n"
+        "  const service = request.nextUrl.searchParams.get('service');\n"
+        "  const targetUrl = ALLOWED_ENDPOINTS[service];\n"
+        "  return fetch(targetUrl);\n"
+        "}\n"
+    )
+    finding = by_rule(scan(tmp_path), "TNT001")[0]
+    assert finding.confidence in {"low", "medium"}
+
+
+def test_ssrf_request_value_alias_is_medium_confidence(tmp_path):
+    (tmp_path / "package.json").write_text('{"dependencies": {"next": "15.5.7"}}')
+    (tmp_path / "app/api/proxy").mkdir(parents=True)
+    (tmp_path / "app/api/proxy/route.ts").write_text(
+        "export async function GET(request: Request) {\n"
+        "  const targetUrl = request.nextUrl.searchParams.get('url');\n"
+        "  return fetch(targetUrl);\n"
+        "}\n"
+    )
+    finding = by_rule(scan(tmp_path), "TNT001")[0]
+    assert finding.confidence == "medium"
+
+
+def test_ssrf_direct_source_at_sink_is_high_confidence(tmp_path):
+    (tmp_path / "package.json").write_text('{"dependencies": {"next": "15.5.7"}}')
+    (tmp_path / "app/api/proxy").mkdir(parents=True)
+    (tmp_path / "app/api/proxy/route.ts").write_text(
+        "export async function GET(request: Request) {\n"
+        "  return fetch(request.url);\n"
+        "}\n"
+    )
+    finding = by_rule(scan(tmp_path), "TNT001")[0]
+    assert finding.confidence == "high"
 
 
 def test_eval_without_visible_user_input_has_low_confidence(tmp_path):
@@ -202,6 +242,34 @@ def test_html_validator_follows_local_sanitizer_implementation(tmp_path):
         "}\n"
     )
     assert "NXT005" not in ids(scan(tmp_path))
+
+
+def test_html_validator_traces_sanitized_local_variable(tmp_path):
+    (tmp_path / "package.json").write_text('{"dependencies": {"next": "15.5.7"}}')
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app/page.tsx").write_text(
+        'import DOMPurify from "dompurify";\n'
+        "export default function Page({ searchParams }) {\n"
+        "  const cleanBio = DOMPurify.sanitize(searchParams.bio);\n"
+        "  return <div dangerouslySetInnerHTML={{ __html: cleanBio }} />;\n"
+        "}\n"
+    )
+    assert "NXT005" not in ids(scan(tmp_path))
+
+
+def test_html_validator_does_not_use_sanitizer_declared_after_sink(tmp_path):
+    (tmp_path / "package.json").write_text('{"dependencies": {"next": "15.5.7"}}')
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app/page.tsx").write_text(
+        'import DOMPurify from "dompurify";\n'
+        "export default function Page({ searchParams }) {\n"
+        "  const cleanBio = searchParams.bio;\n"
+        "  const view = <div dangerouslySetInnerHTML={{ __html: cleanBio }} />;\n"
+        "  const later = DOMPurify.sanitize(cleanBio);\n"
+        "  return view;\n"
+        "}\n"
+    )
+    assert "NXT005" in ids(scan(tmp_path))
 
 
 def test_html_validator_does_not_trust_unsafe_sanitizer_name(tmp_path):
@@ -277,6 +345,35 @@ def test_cli_ai_provider_enriches_report_without_suppressing_findings(capsys, mo
     assert code == 0
     assert data["findings"]
     assert data["findings"][0]["ai_verdict"] == "likely_false_positive"
+
+
+def test_cli_hides_ai_false_positives_unless_requested(capsys, monkeypatch):
+    def suppress_findings(findings, path, provider, model):
+        for finding in findings:
+            finding.ai_verdict = "likely_false_positive"
+            finding.ai_analysis = "The value is validated before use."
+            finding.ai_recommendation = "Keep the validation in place."
+            finding.status = "suppressed"
+
+    monkeypatch.setattr("nxguard.cli.review_findings", suppress_findings)
+    args = [str(FIX / "vuln-next"), "-f", "json", "-ai", "ollama", "--fail-on", "high"]
+    assert main(args) == 0
+    hidden = json.loads(capsys.readouterr().out)
+    assert hidden["findings"] == []
+
+    assert main(args + ["--show-fp"]) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["findings"]
+    assert all(finding["status"] == "suppressed" for finding in shown["findings"])
+
+
+def test_cli_does_not_fail_on_unconfirmed_advisories(tmp_path, monkeypatch, capsys):
+    (tmp_path / "package.json").write_text('{"dependencies": {"next": "15.5.23"}}')
+    monkeypatch.chdir(tmp_path)
+    assert main(["-f", "json", "--fail-on", "critical"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["findings"]
+    assert all(finding["status"] == "needs-verification" for finding in report["findings"])
 
 
 def test_cli_terminal_header(capsys, monkeypatch):

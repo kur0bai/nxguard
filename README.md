@@ -61,11 +61,12 @@ nxguard . --only NXT001,NST001         # run selected rules
 nxguard . --fail-on high               # exit 1 for CI gates
 nxguard . -ai groq                     # AI-assisted triage (requires GROQ_API_KEY)
 nxguard . -ai ollama --ai-model qwen2.5 # AI-assisted triage using local Ollama
+nxguard . -ai ollama --show-fp         # include AI-classified likely false positives
 ```
 
 Interactive terminal audits show a progress spinner; status is written to stderr so JSON and SARIF output remain usable. Use `--no-color` to disable terminal colors.
 
-AI review is opt-in. It sends each finding and up to 25 lines of nearby source context to the selected provider in batches. Set `GROQ_API_KEY` for Groq; Ollama uses `http://localhost:11434` by default, configurable with `OLLAMA_HOST`, and supports an optional `OLLAMA_API_KEY`. Use `--ai-model` or `NXGUARD_AI_MODEL` to select a model. AI adds a likely-true-positive/likely-false-positive/inconclusive assessment and a recommendation, but never suppresses a finding; verify its conclusions. Do not enable it for proprietary code unless you are comfortable sending that source context to the configured service.
+AI review is opt-in. It sends findings plus imports and relevant source context (including the containing function when practical) to the selected provider in batches. Set `GROQ_API_KEY` for Groq; Ollama uses `http://localhost:11434` by default, configurable with `OLLAMA_HOST`, and supports an optional `OLLAMA_API_KEY`. Use `--ai-model` or `NXGUARD_AI_MODEL` to select a model. Likely false positives are omitted from reports by default after AI review; pass `--show-fp` to include them. Inconclusive reviews and advisories without a confirmed lockfile version are marked `needs-verification` and do not count toward active-risk totals or `--fail-on`. AI is probabilistic; verify its conclusions. Do not enable it for proprietary code unless you are comfortable sending that source context to the configured service.
 
 Monorepos are supported: every `package.json` in the tree is read, and NestJS checks (global guards, pipes, helmet, throttling) are evaluated per app, so a guard in one app does not hide a missing guard in another.
 
@@ -115,7 +116,7 @@ It was checked against the fixtures in `tests/fixtures` and against real open-so
 
 ### Advisory data
 
-`NXT006` ships a small, hand-verified seed list in `src/nxguard/data/advisories.json`. Next.js publishes many advisories each year, so this is a quick signal and **not** a replacement for `npm audit` or OSV. Declared ranges also may not match the version your lockfile resolves.
+`NXT006` ships a small, hand-verified seed list in `src/nxguard/data/advisories.json`. Next.js publishes many advisories each year, so this is a quick signal and **not** a replacement for `npm audit` or OSV. It uses `package-lock.json`, `pnpm-lock.yaml`, or `yarn.lock` when it can identify a resolved version; without one, version hits are marked `needs-verification`. Advisory-specific conditions (such as Image Optimization, the App Router, Edge Runtime, or Windows hosting) are surfaced when project evidence is missing.
 
 You can extend it with your own research, no code needed:
 

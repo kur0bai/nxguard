@@ -22,6 +22,10 @@ _REDIRECT = re.compile(
     r"(?<![\w.])(?:redirect|permanentRedirect)\s*\(|"
     r"\b(?:NextResponse|Response)\.redirect\s*\(|\bres\.redirect\s*\("
 )
+_SSRF = re.compile(
+    r"(?<![\w.])(?:fetch|got|axios(?:\.(?:get|post|put|patch|delete|request))?|"
+    r"http\.get|https\.get|request)\s*\("
+)
 _EVAL = re.compile(r"(?<![\w.])eval\s*\(|\bnew\s+Function\s*\(")
 _SQL_SINK = re.compile(
     r"\$(?:queryRawUnsafe|executeRawUnsafe|queryRaw|executeRaw)\s*\(|"
@@ -141,7 +145,28 @@ class FindingValidator:
             for expression in returns
         )
 
-    def _sanitizes(self, file: str, expression: str, kind: str) -> tuple[bool, bool]:
+    def _sanitizes(
+        self, file: str, expression: str, kind: str, body: str = "",
+        before_line: int | None = None,
+    ) -> tuple[bool, bool]:
+        if kind == "html" and re.fullmatch(r"\s*[A-Za-z_$][\w$]*\s*", expression):
+            name = expression.strip()
+            assignments = {}
+            for match in re.finditer(
+                r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([^;\n]+)",
+                body,
+            ):
+                if before_line is None or line_of(body, match.start()) <= before_line:
+                    assignments[match.group(1)] = match.group(2).strip()
+            seen = set()
+            while name in assignments and name not in seen:
+                seen.add(name)
+                expression = assignments[name]
+                if _SAFE_HTML.search(expression):
+                    return True, False
+                name = expression.strip()
+                if not re.fullmatch(r"[A-Za-z_$][\w$]*", name):
+                    break
         if kind == "html":
             sanitizer = _SAFE_HTML.search(expression)
             if sanitizer:
@@ -218,6 +243,11 @@ class FindingValidator:
     def _sink_expression(
         self, finding: Finding, source: SourceFile, fn: Func
     ) -> tuple[str, str] | None:
+        if finding.rule_id == "TNT001":
+            matches = list(_SSRF.finditer(fn.body))
+            if matches:
+                match = min(matches, key=lambda m: abs(line_of(source.code, fn.body_start + m.start()) - finding.line))
+                return "ssrf", call_args(fn.body, match.end() - 1)
         if finding.rule_id == "TNT002":
             matches = list(_REDIRECT.finditer(fn.body))
             if not matches:
@@ -253,14 +283,31 @@ class FindingValidator:
             evidence = self._sink_expression(finding, source, fn) if source and fn else None
             if evidence:
                 kind, expression = evidence
-                sanitized, unresolved = self._sanitizes(source.rel, expression, kind)
+                sanitized, unresolved = self._sanitizes(
+                    source.rel,
+                    expression,
+                    kind,
+                    fn.body,
+                    finding.line - line_of(source.code, fn.body_start) + 1,
+                )
                 if sanitized:
                     continue
                 if unresolved:
                     finding.confidence = "medium"
-                elif kind in {"html", "redirect", "eval", "sql"}:
+                elif kind in {"ssrf", "redirect"}:
+                    has_helper = bool(_CALL.search(expression))
+                    has_lookup = bool(re.search(r"\b[A-Z][A-Z0-9_]*\s*\[", expression))
+                    if has_helper or has_lookup:
+                        finding.confidence = "medium"
+                    else:
+                        finding.confidence = "high" if REQUEST_SOURCES.search(expression) else (
+                            "medium"
+                            if self._expression_has_source(source.rel, fn, expression, set())
+                            else "low"
+                        )
+                elif kind in {"html", "eval", "sql"}:
                     finding.confidence = "high" if self._expression_has_source(source.rel, fn, expression, set()) else "low"
-            elif finding.rule_id in {"TNT001", "TNT003", "TNT004", "TNT005", "TNT006"} and fn:
+            elif finding.rule_id in {"TNT003", "TNT004", "TNT005", "TNT006"} and fn:
                 explicit_source = bool(REQUEST_SOURCES.search(fn.body))
                 if finding.rule_id == "TNT006" and not explicit_source:
                     finding.confidence = "low"
