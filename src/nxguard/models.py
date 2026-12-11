@@ -29,6 +29,7 @@ class Finding:
     cwe: str = ""
     snippet: str = ""
     references: list[str] = field(default_factory=list)
+    status: str = "active"
     ai_verdict: str | None = None
     ai_analysis: str | None = None
     ai_recommendation: str | None = None

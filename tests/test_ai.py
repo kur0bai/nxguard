@@ -63,6 +63,41 @@ def test_groq_ai_review_enriches_findings_with_nearby_source(tmp_path, monkeypat
     assert finding.ai_verdict == "likely_false_positive"
     assert finding.ai_analysis == "The value is a static literal."
     assert finding.to_dict()["ai_recommendation"] == "Confirm the value cannot become user-controlled."
+    assert finding.status == "suppressed"
+
+
+def test_ai_context_includes_imports_and_sanitized_local_before_sink(tmp_path, monkeypatch):
+    source = tmp_path / "app/page.tsx"
+    source.parent.mkdir()
+    source.write_text(
+        'import DOMPurify from "dompurify";\n'
+        + "\n".join(f"const unrelated{i} = {i};" for i in range(220))
+        + "\nexport default function Page() {\n"
+        + "  const cleanBio = DOMPurify.sanitize(bio);\n"
+        + "  return <div dangerouslySetInnerHTML={{ __html: cleanBio }} />;\n"
+        + "}\n"
+    )
+    finding = _finding()
+    finding.line = 224
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+
+    def fake_urlopen(request, timeout):
+        payload = json.loads(request.data)
+        context = json.loads(payload["messages"][1]["content"])["findings"][0]["code_context"]
+        assert 'import DOMPurify from "dompurify"' in context
+        assert "DOMPurify.sanitize(bio)" in context
+        return _ResponseWith(_completion(json.dumps({
+            "reviews": [{
+                "index": 0,
+                "verdict": "inconclusive",
+                "analysis": "The provided evidence is incomplete.",
+                "recommendation": "Review the full data flow.",
+            }]
+        })))
+
+    monkeypatch.setattr("nxguard.ai.urlopen", fake_urlopen)
+    review_findings([finding], tmp_path, "groq")
+    assert finding.status == "needs-verification"
 
 
 def test_ollama_review_uses_configured_host_without_api_key(monkeypatch, tmp_path):

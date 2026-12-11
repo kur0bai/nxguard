@@ -18,6 +18,8 @@ _PLAIN = re.compile(r"\d+\.\d+\.\d+")
 DATA_FILE = Path(__file__).parent / "data" / "advisories.json"
 SEVERITIES = {"info", "low", "medium", "high", "critical"}
 CONFIDENCES = {"low", "medium", "high"}
+CONDITIONS = {"image_optimization", "windows_filesystem", "app_router", "edge_runtime"}
+LOCKFILE_NAMES = {"package-lock.json", "pnpm-lock.yaml", "yarn.lock"}
 
 
 def parse_version(spec: str) -> tuple[int, int, int, str] | None:
@@ -50,6 +52,11 @@ def validate_advisory(entry: object) -> list[str]:
         errors.append(f"'confidence' must be one of {sorted(CONFIDENCES)}")
     if "aliases" in entry and not (isinstance(entry["aliases"], list) and all(isinstance(a, str) for a in entry["aliases"])):
         errors.append("'aliases' must be a list of strings")
+    if "conditions" in entry and not (
+        isinstance(entry["conditions"], list)
+        and all(isinstance(condition, str) and condition in CONDITIONS for condition in entry["conditions"])
+    ):
+        errors.append(f"'conditions' must be a list containing only {sorted(CONDITIONS)}")
     ranges = entry.get("ranges")
     if not isinstance(ranges, list) or not ranges:
         errors.append("'ranges' must be a non-empty list of {introduced, fixed}")
@@ -117,7 +124,170 @@ def check_next_version(spec: str, advisories: list[dict] | None = None) -> list[
                         "fixed": r["fixed"],
                         "url": adv["url"],
                         "note": adv.get("note", ""),
+                        "conditions": adv.get("conditions", []),
                     }
                 )
                 break
     return hits
+
+
+def _package_lock_versions(path: Path) -> dict[str, str]:
+    try:
+        lock = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(lock, dict):
+        return {}
+    resolved: dict[str, str] = {}
+    packages = lock.get("packages", {})
+    if isinstance(packages, dict):
+        for location, package in packages.items():
+            if location == "node_modules/next" or location.endswith("/node_modules/next"):
+                version = package.get("version") if isinstance(package, dict) else None
+                if isinstance(version, str):
+                    resolved[location.removesuffix("/node_modules/next")] = version
+    if isinstance(lock.get("dependencies"), dict):
+        def visit(dependencies: dict, parent: str = "") -> None:
+            for name, package in dependencies.items():
+                if not isinstance(package, dict):
+                    continue
+                location = f"{parent}/node_modules/{name}".strip("/")
+                if name == "next" and isinstance(package.get("version"), str):
+                    resolved[location.removesuffix("/node_modules/next")] = package["version"]
+                nested = package.get("dependencies")
+                if isinstance(nested, dict):
+                    visit(nested, location)
+
+        visit(lock["dependencies"])
+    return resolved
+
+
+def _pnpm_lock_versions(path: Path) -> dict[str, str]:
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return {}
+    resolved: dict[str, str] = {}
+    current_importer: str | None = None
+    in_importers = False
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if line == "importers:":
+            in_importers = True
+            index += 1
+            continue
+        if in_importers and line and not line.startswith((" ", "\t", "#")):
+            break
+        importer = re.match(r"^  ([^#\s].*):\s*$", line)
+        if importer and in_importers:
+            current_importer = importer.group(1).strip("'\"")
+            index += 1
+            continue
+        if current_importer and re.match(r"^\s{6}next:\s*(.*)$", line):
+            inline = re.match(r"^\s{6}next:\s*(.*)$", line).group(1).strip()
+            version = re.search(r"\bversion:\s*['\"]?([^'\"\s,)]+)", inline)
+            if version is None and inline and inline != "{}":
+                version = re.match(r"['\"]?([^'\"\s,)]+)", inline)
+            if version is None:
+                for nested in lines[index + 1:index + 5]:
+                    version = re.match(r"^\s+version:\s*['\"]?([^'\"\s,)]+)", nested)
+                    if version:
+                        break
+                    if nested and len(nested) - len(nested.lstrip()) <= 4:
+                        break
+            if version:
+                key = "" if current_importer == "." else current_importer.removeprefix("./")
+                resolved[key] = version.group(1).split("(", 1)[0]
+        index += 1
+    return resolved
+
+
+def _yarn_lock_versions(path: Path) -> dict[str, str]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    resolved: dict[str, str] = {}
+    selectors: list[str] = []
+    version: str | None = None
+    for line in text.splitlines() + [""]:
+        if line and not line[0].isspace() and line.rstrip().endswith(":"):
+            if version:
+                for selector in selectors:
+                    resolved[selector.strip().strip('"\'')] = version
+            selectors = [
+                item.strip().strip('"\'')
+                for item in line.rstrip()[:-1].split(",")
+                if item.strip()
+            ]
+            version = None
+        else:
+            match = re.match(r'^\s+version\s*:?\s*["\']?([^"\'\s]+)', line)
+            if match:
+                version = match.group(1)
+    if version:
+        for selector in selectors:
+            resolved[selector] = version
+    return resolved
+
+
+def load_next_lock_versions(
+    root: str | Path, package_specs: dict[str, str]
+) -> dict[str, str]:
+    """Resolve Next.js versions from supported lockfiles, keyed by package directory."""
+    project_root = Path(root).resolve()
+    lockfiles = sorted(
+        path for path in project_root.rglob("*")
+        if path.is_file()
+        and path.name in LOCKFILE_NAMES
+        and not any(part in {"node_modules", ".git", ".next", "dist", "build"} for part in path.parts)
+    )
+    found: dict[str, tuple[int, str]] = {}
+    for lockfile in lockfiles:
+        parent = lockfile.parent.resolve()
+        if lockfile.name == "package-lock.json":
+            versions = _package_lock_versions(lockfile)
+            for package_dir in package_specs:
+                package_path = (project_root / package_dir).resolve()
+                try:
+                    relative = package_path.relative_to(parent).as_posix()
+                except ValueError:
+                    continue
+                locations = [relative, *relative.split("/")]
+                candidates = [versions.get(f"{location}/node_modules/next".strip("/")) for location in locations]
+                candidates += [versions.get("node_modules/next")]
+                resolved = next((value for value in candidates if value), None)
+                depth = len(package_path.relative_to(parent).parts)
+                if resolved and (package_dir not in found or depth < found[package_dir][0]):
+                    found[package_dir] = (depth, resolved)
+        elif lockfile.name == "pnpm-lock.yaml":
+            versions = _pnpm_lock_versions(lockfile)
+            for package_dir in package_specs:
+                package_path = (project_root / package_dir).resolve()
+                try:
+                    relative = package_path.relative_to(parent).as_posix()
+                except ValueError:
+                    continue
+                importer = "" if relative == "." else relative
+                resolved = versions.get(importer)
+                depth = len(package_path.relative_to(parent).parts)
+                if resolved and (package_dir not in found or depth < found[package_dir][0]):
+                    found[package_dir] = (depth, resolved)
+        else:
+            versions = _yarn_lock_versions(lockfile)
+            for package_dir, spec in package_specs.items():
+                package_path = (project_root / package_dir).resolve()
+                try:
+                    package_path.relative_to(parent)
+                except ValueError:
+                    continue
+                selector = f"next@{spec}"
+                resolved = next(
+                    (value for key, value in versions.items()
+                     if selector in key.split(",") or f"next@npm:{spec}" in key.split(",")),
+                    None,
+                )
+                if resolved and (package_dir not in found or len(package_path.parts) - len(parent.parts) < found[package_dir][0]):
+                    found[package_dir] = (len(package_path.parts) - len(parent.parts), resolved)
+    return {package_dir: version for package_dir, (_, version) in found.items()}

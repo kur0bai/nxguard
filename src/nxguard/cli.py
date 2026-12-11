@@ -108,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-ai", "--ai", nargs="?", const="groq", choices=["groq", "ollama"], metavar="PROVIDER",
                    help="review findings with AI (groq by default; or choose ollama)")
     p.add_argument("--ai-model", help="AI model name (default depends on provider)")
+    p.add_argument("--show-fp", action="store_true",
+                   help="include findings classified as likely false positives by AI review")
     p.add_argument("--advisories", action="append", default=[], metavar="FILE",
                    help="extra advisory JSON file to load (repeatable); see docs/ADDING_ADVISORIES.md")
     p.add_argument("--validate-advisories", metavar="FILE",
@@ -156,12 +158,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{Fore.RED}[!] Error: {Fore.WHITE}{e}", file=sys.stderr)
         return 2
 
+    report_findings = findings if args.show_fp else [f for f in findings if f.status != "suppressed"]
     if args.format == "json":
-        report = to_json(findings)
+        report = to_json(report_findings)
     elif args.format == "sarif":
-        report = to_sarif(findings)
+        report = to_sarif(report_findings)
     else:
-        report = to_text(findings, color=use_color)
+        report = to_text(report_findings, color=use_color)
 
     if args.output:
         with open(args.output, "w", encoding="utf-8") as fh:
@@ -169,7 +172,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         sys.stdout.write(report)
 
-    if args.fail_on and any(f.severity >= Severity.parse(args.fail_on) for f in findings):
+    if args.fail_on and any(
+        f.status == "active" and f.severity >= Severity.parse(args.fail_on)
+        for f in findings
+    ):
         return 1
     return 0
 

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .models import Finding, Severity
 from .utils import line_of, snippet_at, strip_comments
+from .versions import load_next_lock_versions
 
 SKIP_DIRS = {"node_modules", ".next", "dist", "build", "out", ".git", "coverage", ".turbo", ".vercel"}
 CODE_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
@@ -52,6 +53,7 @@ class Project:
     files: list[SourceFile] = field(default_factory=list)
     package: dict = field(default_factory=dict)
     packages: dict[str, dict] = field(default_factory=dict)  # rel dir -> parsed package.json
+    lock_versions: dict[str, str] = field(default_factory=dict)
     auth_funcs: list[str] = field(default_factory=lambda: list(DEFAULT_AUTH_FUNCS))
     public_actions: list[str] = field(default_factory=list)
     ignore_rules: set[str] = field(default_factory=set)
@@ -117,6 +119,12 @@ def load_project(root: str | Path) -> Project:
             continue
         proj.packages["/".join(rel_parts[:-1])] = data
     proj.package = proj.packages.get("", {})
+    package_specs = {
+        rel_dir: spec
+        for rel_dir, pkg in proj.packages.items()
+        if (spec := proj._deps_of(pkg).get("next"))
+    }
+    proj.lock_versions = load_next_lock_versions(root, package_specs)
     cfg = root / ".nxguard.toml"
     if cfg.is_file():
         try:

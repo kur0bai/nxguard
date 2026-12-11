@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Literal
 from urllib.error import HTTPError, URLError
@@ -10,6 +11,7 @@ from urllib.request import Request, urlopen
 
 from . import __version__
 from .models import Finding
+from .utils import find_functions, line_of
 
 AIProvider = Literal["groq", "ollama"]
 _DEFAULT_MODELS = {
@@ -28,12 +30,33 @@ def _source_context(root: Path, finding: Finding) -> str:
     except ValueError:
         return finding.snippet
     try:
-        lines = source_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        source = source_path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return finding.snippet
-    start = max(0, finding.line - 13)
-    end = min(len(lines), finding.line + 12)
-    return "\n".join(f"{line_number}: {lines[line_number - 1]}" for line_number in range(start + 1, end + 1))
+    lines = source.splitlines()
+    if len(lines) <= 200 and len("\n".join(lines)) <= 30_000:
+        selected = set(range(1, len(lines) + 1))
+    else:
+        selected = set(range(max(1, finding.line - 30), min(len(lines), finding.line + 30) + 1))
+        for fn in find_functions(source):
+            start = line_of(source, fn.start)
+            end = line_of(source, fn.body_start + len(fn.body) - 1)
+            if start <= finding.line <= end and end - start < 120:
+                selected.update(range(start, end + 1))
+        selected.update(
+            number
+            for number, line in enumerate(lines, 1)
+            if line.lstrip().startswith(("import ", "export "))
+            and (" from " in line or "require(" in line)
+        )
+        identifiers = set(re.findall(r"[A-Za-z_$][\w$]*", finding.snippet))
+        for number, line in enumerate(lines, 1):
+            match = re.search(r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)", line)
+            if match:
+                name = match.group(1)
+                if name in identifiers:
+                    selected.update(range(max(1, number - 2), min(len(lines), number + 2) + 1))
+    return "\n".join(f"{number}: {lines[number - 1]}" for number in sorted(selected))
 
 
 def _endpoint(provider: AIProvider) -> str:
@@ -187,3 +210,7 @@ def review_findings(
             finding.ai_verdict = review["verdict"]
             finding.ai_analysis = review["analysis"]
             finding.ai_recommendation = review["recommendation"]
+            if review["verdict"] == "likely_false_positive":
+                finding.status = "suppressed"
+            elif review["verdict"] == "inconclusive":
+                finding.status = "needs-verification"

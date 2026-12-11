@@ -6,7 +6,7 @@ import re
 from ..context import Project
 from ..models import Finding, Severity
 from ..utils import call_args
-from ..versions import check_next_version, load_advisories
+from ..versions import check_next_version, load_advisories, load_advisory_file
 from . import rule
 from .common import HTTP_VERBS, entry_points
 
@@ -142,19 +142,74 @@ def dangerous_inner_html(project: Project) -> list[Finding]:
 def vulnerable_next_version(project: Project) -> list[Finding]:
     out = []
     advisories = load_advisories(project.extra_advisories)
+    extra_ids = {
+        advisory["id"]
+        for path in project.extra_advisories
+        for advisory in load_advisory_file(path)
+    }
+    evidence = "\n".join(f.code for f in project.files)
+    condition_checks = {
+        "image_optimization": bool(re.search(r"next/image|<Image\b|images\s*:", evidence)),
+        "windows_filesystem": bool(re.search(r"\b(?:win32|windows)\b", evidence, re.I)),
+        "app_router": any(re.search(r"(^|/)(?:src/)?app/", f.rel) for f in project.files),
+        "edge_runtime": bool(re.search(r"\bruntime\s*[:=]\s*['\"]edge['\"]", evidence)),
+    }
     for rel_dir, pkg in sorted(project.packages.items()):
         spec = project._deps_of(pkg).get("next")
         if not spec:
             continue
         where = f"{rel_dir}/package.json" if rel_dir else "package.json"
-        for hit in check_next_version(spec, advisories):
+        resolved = project.lock_versions.get(rel_dir)
+        checked_version = resolved or spec
+        hits = check_next_version(checked_version, advisories)
+        uncertain_low = [hit for hit in hits if not resolved and hit["confidence"] == "low"]
+        grouped_low = [hit for hit in uncertain_low if hit["id"] not in extra_ids]
+        grouped_ids = {hit["id"] for hit in grouped_low} if len(grouped_low) > 1 else set()
+        reportable = [hit for hit in hits if hit["id"] not in grouped_ids]
+        if grouped_ids:
+            ids = ", ".join(hit["id"] for hit in grouped_low)
+            details = "; ".join(
+                f"{hit['id']}: {hit['title']}" + (f" ({hit['note']})" if hit["note"] else "")
+                for hit in grouped_low
+            )
+            out.append(Finding(
+                "NXT006", f"Potential Next.js advisories ({len(grouped_low)}): {ids}",
+                max((Severity.parse(hit["severity"]) for hit in grouped_low), default=Severity.LOW),
+                "low", where, 1,
+                f"Possible advisories for declared next@{spec}: {ids}. No supported lockfile was found, "
+                f"so the installed version is unconfirmed. {details}",
+                "Confirm the resolved version from a lockfile and verify each advisory's applicability; "
+                "upgrade if the installed version and affected conditions are confirmed.",
+                "CWE-1395", [hit["url"] for hit in grouped_low],
+                status="needs-verification",
+            ))
+        for hit in reportable:
+            conditions = hit.get("conditions", [])
+            missing_conditions = [
+                condition for condition in conditions
+                if not condition_checks.get(condition, False)
+            ]
+            status = "active"
+            if not resolved or missing_conditions:
+                status = "needs-verification"
+            version_note = (
+                f"Resolved next@{resolved} from a supported lockfile."
+                if resolved else
+                f"Declared next@{spec}; no supported lockfile was found, so the installed version is unconfirmed."
+            )
+            applicability_note = (
+                " No project signal was found for applicable condition(s): "
+                + ", ".join(missing_conditions) + "."
+                if missing_conditions else ""
+            )
             note = f" Note: {hit['note']}" if hit["note"] else ""
             out.append(Finding(
                 "NXT006", f"Next.js version affected by {hit['id']}", Severity.parse(hit["severity"]), hit["confidence"], where, 1,
-                f"{hit['title']}. Declared next@{spec}; fixed in {hit['fixed']} for this release line. "
-                f"Confirm the installed version in your lockfile, since ranges can resolve higher.{note}",
+                f"{hit['title']}. {version_note} Fixed in {hit['fixed']} for this release line."
+                f"{applicability_note}{note}",
                 f"Upgrade to {hit['fixed']} or later (and keep up with Next.js security releases; run `npm audit`).",
                 "CWE-1395", [hit["url"]],
+                status=status,
             ))
     return out
 
